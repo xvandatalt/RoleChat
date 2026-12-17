@@ -1,0 +1,55 @@
+name: Build RoleChat IPA & TIPA
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot rsync curl git perl xz-utils zip unzip libxml2 libtinfo5 python3
+
+      - name: Setup Theos, Linux iOS Toolchain & SDKs
+        run: |
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          git clone --depth=1 --recursive https://github.com/theos/theos.git "$HOME/theos"
+          mkdir -p "$HOME/theos/toolchain"
+          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz" | tar -xJf - -C "$HOME/theos/toolchain/"
+          curl -fsSL "https://github.com/theos/sdks/archive/refs/heads/master.zip" -o /tmp/sdks.zip
+          unzip -q /tmp/sdks.zip -d /tmp/sdks_extract
+          cp -R /tmp/sdks_extract/sdks-master/*.sdk "$HOME/theos/sdks/"
+          rm -rf /tmp/sdks.zip /tmp/sdks_extract
+
+      - name: Build & package RoleChat (.ipa and .tipa)
+        run: |
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/toolchain/linux/iphone/bin:$THEOS/bin:$PATH"
+          make tipa
+          ls -lh build/RoleChat.ipa build/RoleChat.tipa
+
+      - name: Verify binary & signature
+        run: |
+          export PATH="$HOME/theos/toolchain/linux/iphone/bin:$THEOS/bin:$PATH"
+          file build/Payload/RoleChat.app/RoleChat
+          ldid -e build/Payload/RoleChat.app/RoleChat || true
+
+      - name: Upload IPA & TIPA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoleChat-iOS
+          path: |
+            build/RoleChat.ipa
+            build/RoleChat.tipa
+          retention-days: 30
