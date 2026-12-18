@@ -93,9 +93,18 @@
 }
 
 - (void)saveTapped {
+    [self.view endEditing:YES];
     RPProvider *p = [self buildCurrentProvider];
     NSString *key = [self.apiKeyField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    [RPKeychainHelper saveAPIKey:key forProviderId:p.providerId];
+    BOOL savedKey = [RPKeychainHelper saveAPIKey:key forProviderId:p.providerId];
+    if (!savedKey && key.length > 0) {
+        UIAlertController *err = [UIAlertController alertControllerWithTitle:@"Không thể lưu API Key"
+                                                                     message:@"Không thể ghi API Key vào Keychain hoặc bộ nhớ bảo vệ cục bộ."
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+        [err addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:err animated:YES completion:nil];
+        return;
+    }
     if (self.onSave) self.onSave(p);
     [self dismissViewControllerAnimated:YES completion:nil];
 }
