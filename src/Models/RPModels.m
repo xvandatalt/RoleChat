@@ -181,6 +181,11 @@ NSArray<NSString *> *RPAvatarColorPalette(void) {
                   defaultModel:@"llama-3.3-70b-versatile"
                 requiresAPIKey:YES
                  customHeaders:@""],
+        [self providerWithName:@"NVIDIA NIM"
+                       baseURL:@"https://integrate.api.nvidia.com/v1"
+                  defaultModel:@"meta/llama-3.3-70b-instruct"
+                requiresAPIKey:YES
+                 customHeaders:@""],
         [self providerWithName:@"Ollama (LAN)"
                        baseURL:@"http://192.168.1.10:11434/v1"
                   defaultModel:@"llama3.1:8b"

@@ -60,7 +60,7 @@
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (self.providers.count == 0) {
-        return @"Bấm dấu + ở góc phải để thêm OpenRouter, OpenAI, DeepSeek, Groq, Ollama hoặc LM Studio.";
+        return @"Bấm dấu + ở góc phải để thêm OpenRouter, OpenAI, DeepSeek, Groq, NVIDIA NIM, Ollama hoặc LM Studio.";
     }
     return @"Nhấn vào một Provider để đặt làm mặc định. Bấm nút (i) để chỉnh sửa hoặc kiểm tra kết nối.";
 }
