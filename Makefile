@@ -16,6 +16,7 @@ RoleChat_FILES = \
 	src/Network/RPAPIClient.m \
 	src/UI/RPLockScreenViewController.m \
 	src/UI/RPErrorDetailViewController.m \
+	src/UI/RPMarkdownFormatter.m \
 	src/UI/RPMessageEditorViewController.m \
 	src/UI/RPMessageCell.m \
 	src/UI/RPChatSettingsViewController.m \

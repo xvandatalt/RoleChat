@@ -1,4 +1,5 @@
 #import "RPMessageCell.h"
+#import "RPMarkdownFormatter.h"
 
 @interface RPMessageCell ()
 @property (nonatomic, strong) UIView *bubbleView;
@@ -151,79 +152,7 @@
 #pragma mark - Roleplay Markdown Formatter
 
 + (NSAttributedString *)formattedRoleplayText:(NSString *)text baseColor:(UIColor *)baseColor {
-    NSString *safeText = text ?: @"";
-    UIFont *regularFont = [UIFont systemFontOfSize:16.0];
-    UIFont *boldFont = [UIFont boldSystemFontOfSize:16.0];
-    UIFont *italicFont = [UIFont italicSystemFontOfSize:16.0];
-    UIFont *codeFont = [UIFont monospacedSystemFontOfSize:14.5 weight:UIFontWeightRegular];
-
-    NSMutableAttributedString *result = [[NSMutableAttributedString alloc] init];
-    NSDictionary *baseAttrs = @{NSFontAttributeName: regularFont, NSForegroundColorAttributeName: baseColor};
-
-    // Simple linear scanner for **bold**, *italic*, and `code`
-    NSUInteger i = 0;
-    NSUInteger len = safeText.length;
-    NSMutableString *buffer = [NSMutableString string];
-
-    void (^flushBuffer)(void) = ^{
-        if (buffer.length > 0) {
-            [result appendAttributedString:[[NSAttributedString alloc] initWithString:buffer attributes:baseAttrs]];
-            [buffer setString:@""];
-        }
-    };
-
-    while (i < len) {
-        unichar ch = [safeText characterAtIndex:i];
-        // **bold**
-        if (ch == '*' && i + 1 < len && [safeText characterAtIndex:i + 1] == '*') {
-            NSRange closeRange = [safeText rangeOfString:@"**" options:0 range:NSMakeRange(i + 2, len - (i + 2))];
-            if (closeRange.location != NSNotFound && closeRange.location > i + 2) {
-                flushBuffer();
-                NSString *inner = [safeText substringWithRange:NSMakeRange(i + 2, closeRange.location - (i + 2))];
-                [result appendAttributedString:[[NSAttributedString alloc] initWithString:inner attributes:@{
-                    NSFontAttributeName: boldFont,
-                    NSForegroundColorAttributeName: baseColor
-                }]];
-                i = closeRange.location + 2;
-                continue;
-            }
-        }
-        // *italic* (classic roleplay narration/action)
-        if (ch == '*') {
-            NSRange closeRange = [safeText rangeOfString:@"*" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
-            if (closeRange.location != NSNotFound && closeRange.location > i + 1) {
-                NSString *inner = [safeText substringWithRange:NSMakeRange(i + 1, closeRange.location - (i + 1))];
-                if ([inner rangeOfString:@"\n\n"].location == NSNotFound) {
-                    flushBuffer();
-                    UIColor *italicColor = [baseColor colorWithAlphaComponent:0.84];
-                    [result appendAttributedString:[[NSAttributedString alloc] initWithString:inner attributes:@{
-                        NSFontAttributeName: italicFont,
-                        NSForegroundColorAttributeName: italicColor
-                    }]];
-                    i = closeRange.location + 1;
-                    continue;
-                }
-            }
-        }
-        // `code`
-        if (ch == '`') {
-            NSRange closeRange = [safeText rangeOfString:@"`" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
-            if (closeRange.location != NSNotFound && closeRange.location > i + 1) {
-                flushBuffer();
-                NSString *inner = [safeText substringWithRange:NSMakeRange(i + 1, closeRange.location - (i + 1))];
-                [result appendAttributedString:[[NSAttributedString alloc] initWithString:inner attributes:@{
-                    NSFontAttributeName: codeFont,
-                    NSForegroundColorAttributeName: baseColor
-                }]];
-                i = closeRange.location + 1;
-                continue;
-            }
-        }
-        [buffer appendFormat:@"%C", ch];
-        i++;
-    }
-    flushBuffer();
-    return result;
+    return [RPMarkdownFormatter attributedStringForBubbleText:text baseColor:baseColor fontSize:16.0];
 }
 
 #pragma mark - Configure

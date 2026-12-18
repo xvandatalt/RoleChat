@@ -1,6 +1,7 @@
 #import "RPChatViewController.h"
 #import <QuartzCore/QuartzCore.h>
 #import "RPMessageCell.h"
+#import "RPMarkdownFormatter.h"
 #import "RPMessageEditorViewController.h"
 #import "RPErrorDetailViewController.h"
 #import "RPChatSettingsViewController.h"
@@ -193,6 +194,7 @@
     self.inputTextView.textContainerInset = UIEdgeInsetsMake(8, 10, 8, 10);
     self.inputTextView.scrollEnabled = NO;
     self.inputTextView.delegate = self;
+    self.inputTextView.inputAccessoryView = [self makeInputToolbar];
     [self.inputContainer addSubview:self.inputTextView];
 
     self.placeholderLabel = [[UILabel alloc] init];
@@ -310,8 +312,44 @@
     }];
 }
 
+- (UIToolbar *)makeInputToolbar {
+    UIToolbar *bar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, [UIScreen mainScreen].bounds.size.width, 40.0)];
+    UIBarButtonItem *italicItem = [[UIBarButtonItem alloc] initWithTitle:@"*Hành động*"
+                                                                   style:UIBarButtonItemStylePlain
+                                                                  target:self
+                                                                  action:@selector(insertActionItalic)];
+    UIBarButtonItem *boldItem = [[UIBarButtonItem alloc] initWithTitle:@"**Nhấn mạnh**"
+                                                                 style:UIBarButtonItemStylePlain
+                                                                target:self
+                                                                action:@selector(insertActionBold)];
+    UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+    UIBarButtonItem *doneItem = [[UIBarButtonItem alloc] initWithTitle:@"Ẩn phím"
+                                                                 style:UIBarButtonItemStyleDone
+                                                                target:self
+                                                                action:@selector(dismissInputKeyboard)];
+    bar.items = @[italicItem, boldItem, flex, doneItem];
+    return bar;
+}
+
+- (void)insertActionItalic {
+    [RPMarkdownFormatter wrapSelectionInTextView:self.inputTextView withDelimiter:@"*"];
+}
+
+- (void)insertActionBold {
+    [RPMarkdownFormatter wrapSelectionInTextView:self.inputTextView withDelimiter:@"**"];
+}
+
+- (void)dismissInputKeyboard {
+    [self.inputTextView resignFirstResponder];
+}
+
 - (void)textViewDidChange:(UITextView *)textView {
     self.placeholderLabel.hidden = (textView.text.length > 0);
+    if (textView.markedTextRange == nil) {
+        [RPMarkdownFormatter applyLiveMarkdownStylingToTextStorage:textView.textStorage
+                                                         baseColor:[UIColor labelColor]
+                                                          fontSize:16.0];
+    }
     CGFloat maxHeight = 110.0;
     CGSize fitting = [textView sizeThatFits:CGSizeMake(textView.bounds.size.width, CGFLOAT_MAX)];
     CGFloat newHeight = MAX(36.0, MIN(maxHeight, ceil(fitting.height)));

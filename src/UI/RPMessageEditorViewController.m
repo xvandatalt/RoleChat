@@ -1,4 +1,5 @@
 #import "RPMessageEditorViewController.h"
+#import "RPMarkdownFormatter.h"
 
 @interface RPMessageEditorViewController () <UITextViewDelegate>
 @property (nonatomic, copy) NSString *initialText;
@@ -52,6 +53,14 @@
     self.textView.textContainerInset = UIEdgeInsetsMake(12, 10, 12, 10);
     self.textView.delegate = self;
     self.textView.text = self.initialText;
+    UIToolbar *bar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, [UIScreen mainScreen].bounds.size.width, 40.0)];
+    UIBarButtonItem *italicItem = [[UIBarButtonItem alloc] initWithTitle:@"*Hành động*" style:UIBarButtonItemStylePlain target:self action:@selector(insertActionItalic)];
+    UIBarButtonItem *boldItem = [[UIBarButtonItem alloc] initWithTitle:@"**Nhấn mạnh**" style:UIBarButtonItemStylePlain target:self action:@selector(insertActionBold)];
+    UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+    UIBarButtonItem *doneItem = [[UIBarButtonItem alloc] initWithTitle:@"Ẩn phím" style:UIBarButtonItemStyleDone target:self action:@selector(dismissEditorKeyboard)];
+    bar.items = @[italicItem, boldItem, flex, doneItem];
+    self.textView.inputAccessoryView = bar;
+    [RPMarkdownFormatter applyLiveMarkdownStylingToTextStorage:self.textView.textStorage baseColor:[UIColor labelColor] fontSize:16.0];
     [self.view addSubview:self.textView];
 
     self.bottomConstraint = [self.textView.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-12];
@@ -86,7 +95,22 @@
                             (unsigned long)self.textView.text.length];
 }
 
+- (void)insertActionItalic {
+    [RPMarkdownFormatter wrapSelectionInTextView:self.textView withDelimiter:@"*"];
+}
+
+- (void)insertActionBold {
+    [RPMarkdownFormatter wrapSelectionInTextView:self.textView withDelimiter:@"**"];
+}
+
+- (void)dismissEditorKeyboard {
+    [self.textView resignFirstResponder];
+}
+
 - (void)textViewDidChange:(UITextView *)textView {
+    if (textView.markedTextRange == nil) {
+        [RPMarkdownFormatter applyLiveMarkdownStylingToTextStorage:textView.textStorage baseColor:[UIColor labelColor] fontSize:16.0];
+    }
     [self updateCountLabel];
 }
 
