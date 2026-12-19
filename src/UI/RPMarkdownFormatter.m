@@ -23,27 +23,37 @@
 
     UIColor *italicColor = [baseColor colorWithAlphaComponent:0.78];
 
+    NSMutableParagraphStyle *para = [[NSMutableParagraphStyle alloc] init];
+    para.lineSpacing = 2.5;
+    para.paragraphSpacing = 5.0;
+    para.lineBreakMode = NSLineBreakByWordWrapping;
+
     NSDictionary *baseAttrs = @{
         NSFontAttributeName: regularFont,
-        NSForegroundColorAttributeName: baseColor
+        NSForegroundColorAttributeName: baseColor,
+        NSParagraphStyleAttributeName: para
     };
     NSDictionary *boldAttrs = @{
         NSFontAttributeName: boldFont,
-        NSForegroundColorAttributeName: baseColor
+        NSForegroundColorAttributeName: baseColor,
+        NSParagraphStyleAttributeName: para
     };
     NSDictionary *italicAttrs = @{
         NSFontAttributeName: italicFont,
         NSForegroundColorAttributeName: italicColor,
-        NSObliquenessAttributeName: @(0.08)
+        NSObliquenessAttributeName: @(0.08),
+        NSParagraphStyleAttributeName: para
     };
     NSDictionary *boldItalicAttrs = @{
         NSFontAttributeName: boldItalicFont,
         NSForegroundColorAttributeName: italicColor,
-        NSObliquenessAttributeName: @(0.08)
+        NSObliquenessAttributeName: @(0.08),
+        NSParagraphStyleAttributeName: para
     };
     NSDictionary *codeAttrs = @{
         NSFontAttributeName: codeFont,
-        NSForegroundColorAttributeName: baseColor
+        NSForegroundColorAttributeName: baseColor,
+        NSParagraphStyleAttributeName: para
     };
 
     NSMutableAttributedString *result = [[NSMutableAttributedString alloc] init];

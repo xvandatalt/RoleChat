@@ -2,6 +2,7 @@
 #import "RPProvidersViewController.h"
 #import "../Core/RPStorageManager.h"
 #import "../Core/RPAppLockManager.h"
+#import "../Core/RPGenerationManager.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @interface RPSettingsViewController () <UIDocumentPickerDelegate>
@@ -23,6 +24,8 @@
 
 @property (nonatomic, strong) UISwitch *appLockSwitch;
 @property (nonatomic, strong) UISwitch *privacyBlurSwitch;
+@property (nonatomic, strong) UISwitch *bgGenSwitch;
+@property (nonatomic, strong) UISwitch *bgNotifySwitch;
 @end
 
 @implementation RPSettingsViewController
@@ -45,6 +48,8 @@
     [super viewWillAppear:animated];
     self.appLockSwitch.on = [RPAppLockManager sharedManager].isLockEnabled;
     self.privacyBlurSwitch.on = [RPAppLockManager sharedManager].hideContentInSwitcher;
+    self.bgGenSwitch.on = [RPGenerationManager sharedManager].backgroundGenerationEnabled;
+    self.bgNotifySwitch.on = [RPGenerationManager sharedManager].notifyOnBackgroundComplete;
     [self.tableView reloadData];
 }
 
@@ -81,6 +86,14 @@
     self.privacyBlurSwitch = [[UISwitch alloc] init];
     self.privacyBlurSwitch.on = [RPAppLockManager sharedManager].hideContentInSwitcher;
     [self.privacyBlurSwitch addTarget:self action:@selector(privacyBlurToggled:) forControlEvents:UIControlEventValueChanged];
+
+    self.bgGenSwitch = [[UISwitch alloc] init];
+    self.bgGenSwitch.on = [RPGenerationManager sharedManager].backgroundGenerationEnabled;
+    [self.bgGenSwitch addTarget:self action:@selector(bgGenToggled:) forControlEvents:UIControlEventValueChanged];
+
+    self.bgNotifySwitch = [[UISwitch alloc] init];
+    self.bgNotifySwitch.on = [RPGenerationManager sharedManager].notifyOnBackgroundComplete;
+    [self.bgNotifySwitch addTarget:self action:@selector(bgNotifyToggled:) forControlEvents:UIControlEventValueChanged];
 
     [self slidersChanged];
 }
@@ -153,12 +166,20 @@
                 [self presentViewController:a animated:YES completion:nil];
             }
         }
-        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:2] withRowAnimation:UITableViewRowAnimationAutomatic];
+        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:3] withRowAnimation:UITableViewRowAnimationAutomatic];
     }];
 }
 
 - (void)privacyBlurToggled:(UISwitch *)sw {
     [RPAppLockManager sharedManager].hideContentInSwitcher = sw.on;
+}
+
+- (void)bgGenToggled:(UISwitch *)sw {
+    [RPGenerationManager sharedManager].backgroundGenerationEnabled = sw.on;
+}
+
+- (void)bgNotifyToggled:(UISwitch *)sw {
+    [RPGenerationManager sharedManager].notifyOnBackgroundComplete = sw.on;
 }
 
 - (void)pickAutoLockTimeout {
@@ -168,7 +189,7 @@
     for (NSUInteger i = 0; i < secs.count; i++) {
         [sheet addAction:[UIAlertAction actionWithTitle:labels[i] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             [RPAppLockManager sharedManager].autoLockTimeoutSeconds = [secs[i] doubleValue];
-            [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:2] withRowAnimation:UITableViewRowAnimationNone];
+            [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:3] withRowAnimation:UITableViewRowAnimationNone];
         }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
@@ -179,15 +200,16 @@
 #pragma mark - Table DataSource
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 4;
+    return 5;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch (section) {
         case 0: return 1; // Providers
         case 1: return 9; // Global params
-        case 2: return [RPAppLockManager sharedManager].isLockEnabled ? 4 : 1; // Security
-        case 3: return 2; // Export / Import backup
+        case 2: return 2; // Background generation (TrollStore / iOS)
+        case 3: return [RPAppLockManager sharedManager].isLockEnabled ? 4 : 1; // Security
+        case 4: return 2; // Export / Import backup
         default: return 0;
     }
 }
@@ -196,16 +218,18 @@
     switch (section) {
         case 0: return @"AI Providers";
         case 1: return @"Tham số mặc định toàn cục";
-        case 2: return @"Bảo mật & Khoá ứng dụng";
-        case 3: return @"Dữ liệu Offline & Sao lưu";
+        case 2: return @"Chạy nền (TrollStore / Thoát app)";
+        case 3: return @"Bảo mật & Khoá ứng dụng";
+        case 4: return @"Dữ liệu Offline & Sao lưu";
         default: return nil;
     }
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == 1) return @"Các tham số này áp dụng cho mọi đoạn chat không bật \"Tuỳ chỉnh tham số riêng\". Extra Body JSON hỗ trợ các trường mở rộng (top_k, min_p...).";
-    if (section == 2) return @"Hỗ trợ Face ID, Touch ID và tự động cho phép nhập Mật mã iPhone. API Key luôn được mã hoá lưu trong iOS Keychain.";
-    if (section == 3) return @"Bản sao lưu JSON chứa toàn bộ lịch sử chat, nhân vật, System Prompt và danh sách Provider (không kèm API Key vì lý do bảo mật).";
+    if (section == 2) return @"Giữ kết nối AI tiếp tục generate kể cả khi bạn thoát ra màn hình chính hoặc chuyển sang app khác (không làm ngắt nhạc đang nghe, tự tắt ngay khi AI trả lời xong).";
+    if (section == 3) return @"Hỗ trợ Face ID, Touch ID và tự động cho phép nhập Mật mã iPhone. API Key được bảo vệ trên thiết bị.";
+    if (section == 4) return @"Bản sao lưu JSON chứa toàn bộ lịch sử chat, nhân vật, System Prompt và danh sách Provider (không kèm API Key vì lý do bảo mật).";
     return nil;
 }
 
@@ -307,6 +331,18 @@
         }
     }
     if (indexPath.section == 2) {
+        UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        c.selectionStyle = UITableViewCellSelectionStyleNone;
+        if (indexPath.row == 0) {
+            c.textLabel.text = @"Tiếp tục tạo tin nhắn khi thoát app";
+            c.accessoryView = self.bgGenSwitch;
+        } else {
+            c.textLabel.text = @"Thông báo khi AI trả lời xong";
+            c.accessoryView = self.bgNotifySwitch;
+        }
+        return c;
+    }
+    if (indexPath.section == 3) {
         RPAppLockManager *lock = [RPAppLockManager sharedManager];
         if (indexPath.row == 0) {
             UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
@@ -334,7 +370,7 @@
         lockNow.textLabel.textColor = [UIColor systemIndigoColor];
         return lockNow;
     }
-    // Section 3: Backup
+    // Section 4: Backup
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     if (indexPath.row == 0) {
         c.textLabel.text = @"Xuất bản sao lưu toàn bộ (.json)";
@@ -352,13 +388,13 @@
         [self persistGlobalParams];
         RPProvidersViewController *vc = [[RPProvidersViewController alloc] init];
         [self.navigationController pushViewController:vc animated:YES];
-    } else if (indexPath.section == 2 && indexPath.row == 1) {
-        [self pickAutoLockTimeout];
-    } else if (indexPath.section == 2 && indexPath.row == 3) {
-        [[RPAppLockManager sharedManager] lockNow];
-    } else if (indexPath.section == 3 && indexPath.row == 0) {
-        [self exportBackup];
     } else if (indexPath.section == 3 && indexPath.row == 1) {
+        [self pickAutoLockTimeout];
+    } else if (indexPath.section == 3 && indexPath.row == 3) {
+        [[RPAppLockManager sharedManager] lockNow];
+    } else if (indexPath.section == 4 && indexPath.row == 0) {
+        [self exportBackup];
+    } else if (indexPath.section == 4 && indexPath.row == 1) {
         [self importBackup];
     }
 }

@@ -7,6 +7,7 @@
 #import "RPChatSettingsViewController.h"
 #import "../Core/RPStorageManager.h"
 #import "../Core/RPKeychainHelper.h"
+#import "../Core/RPGenerationManager.h"
 #import "../Network/RPAPIClient.h"
 
 @interface RPChatViewController () <UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, RPMessageCellDelegate>
@@ -29,7 +30,6 @@
 @property (nonatomic, strong) NSLayoutConstraint *inputTextHeightConstraint;
 
 // Streaming state
-@property (nonatomic, strong, nullable) RPAPIRequestHandle *activeRequestHandle;
 @property (nonatomic, assign) BOOL isGenerating;
 @property (nonatomic, assign) CFTimeInterval lastStreamReloadTime;
 @end
@@ -40,7 +40,14 @@
     self = [super init];
     if (self) {
         _conversation = [conversation copy];
-        _messages = [[RPStorageManager sharedManager] messagesForConversationId:conversation.conversationId];
+        NSMutableArray<RPMessage *> *live = [[RPGenerationManager sharedManager] liveMessagesForConversationId:conversation.conversationId];
+        if (live) {
+            _messages = live;
+            _isGenerating = YES;
+        } else {
+            _messages = [[RPStorageManager sharedManager] messagesForConversationId:conversation.conversationId];
+            _isGenerating = NO;
+        }
     }
     return self;
 }
@@ -55,8 +62,11 @@
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(providersChanged) name:RPProvidersDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(generationDidUpdate:) name:RPGenerationDidUpdateNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(generationDidFinish:) name:RPGenerationDidFinishNotification object:nil];
 
     [self updateHeaderInfo];
+    [self updateSendButtonAppearance];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -67,7 +77,7 @@
 }
 
 - (void)dealloc {
-    [self.activeRequestHandle cancel];
+    // Do NOT cancel generation here so AI continues generating in background or when navigating away
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
@@ -399,7 +409,7 @@
 
 - (void)sendOrStopTapped {
     if (self.isGenerating) {
-        [self.activeRequestHandle cancel];
+        [[RPGenerationManager sharedManager] cancelGenerationForConversationId:self.conversation.conversationId];
         return;
     }
 
@@ -426,156 +436,59 @@
 }
 
 - (void)triggerGenerationForExistingHistoryAtAssistantIndex:(NSInteger)replaceIndex {
-    RPStorageManager *store = [RPStorageManager sharedManager];
-    RPProvider *provider = [store effectiveProviderForConversation:self.conversation];
-    NSString *model = [store effectiveModelForConversation:self.conversation];
-    RPGenerationParams *params = [store effectiveParamsForConversation:self.conversation];
-
-    // Prepare history up to target index
-    NSArray<RPMessage *> *history = nil;
-    RPMessage *targetAssistantMsg = nil;
-    BOOL isRegeneratingExisting = (replaceIndex != NSNotFound && replaceIndex >= 0 && replaceIndex < (NSInteger)self.messages.count);
-
-    if (isRegeneratingExisting) {
-        history = [self.messages subarrayWithRange:NSMakeRange(0, (NSUInteger)replaceIndex)];
-        targetAssistantMsg = self.messages[replaceIndex];
-        targetAssistantMsg.errorInfo = nil;
-    } else {
-        history = [self.messages copy];
-        targetAssistantMsg = [RPMessage messageWithRole:RPMessageRoleAssistant content:@""];
-        [self.messages addObject:targetAssistantMsg];
-        replaceIndex = (NSInteger)self.messages.count - 1;
-    }
-
-    if (!provider) {
-        RPErrorInfo *err = [[RPErrorInfo alloc] init];
-        err.providerName = @"(Chưa cấu hình)";
-        err.summaryMessage = @"Bạn chưa thêm AI Provider nào. Hãy vào Cài đặt (biểu tượng bánh răng ở màn hình chính) > Quản lý Provider để thêm OpenRouter, OpenAI, DeepSeek, Ollama hoặc LM Studio.";
-        targetAssistantMsg.errorInfo = err;
-        targetAssistantMsg.isStreaming = NO;
-        [self.tableView reloadData];
-        [self scrollToBottomAnimated:YES];
-        [self persistMessagesAndUpdateConversation];
-        return;
-    }
-
-    NSString *apiKey = [RPKeychainHelper apiKeyForProviderId:provider.providerId];
-
-    // Set streaming placeholder
-    targetAssistantMsg.isStreaming = YES;
-    if (isRegeneratingExisting) {
-        [targetAssistantMsg addNewVersion:@"" reasoning:@""];
-    } else {
-        targetAssistantMsg.content = @"";
-        targetAssistantMsg.reasoningContent = @"";
-    }
-
     self.isGenerating = YES;
+    [self updateHeaderInfo];
+    [self updateSendButtonAppearance];
+    [[RPGenerationManager sharedManager] startGenerationForConversation:self.conversation
+                                                               messages:self.messages
+                                                  replaceAssistantIndex:replaceIndex];
+    [self.tableView reloadData];
+    [self scrollToBottomAnimated:YES];
+}
+
+- (void)generationDidUpdate:(NSNotification *)note {
+    NSString *convId = note.userInfo[@"conversationId"];
+    if (![convId isEqualToString:self.conversation.conversationId]) return;
+
+    NSMutableArray<RPMessage *> *live = [[RPGenerationManager sharedManager] liveMessagesForConversationId:convId];
+    if (live && live != self.messages) {
+        self.messages = live;
+    }
+    self.isGenerating = [[RPGenerationManager sharedManager] isGeneratingForConversationId:convId];
+
+    NSNumber *idxNum = note.userInfo[@"messageIndex"];
+    NSInteger idx = idxNum ? [idxNum integerValue] : NSNotFound;
+
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now - self.lastStreamReloadTime >= 0.065) {
+        self.lastStreamReloadTime = now;
+        BOOL stickToBottom = [self isNearBottom];
+        if (idx != NSNotFound && idx >= 0 && idx < (NSInteger)self.messages.count &&
+            [self.tableView numberOfRowsInSection:0] == (NSInteger)self.messages.count) {
+            [UIView performWithoutAnimation:^{
+                [self.tableView beginUpdates];
+                [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:idx inSection:0]] withRowAnimation:UITableViewRowAnimationNone];
+                [self.tableView endUpdates];
+            }];
+        } else {
+            [self.tableView reloadData];
+        }
+        if (stickToBottom) {
+            [self scrollToBottomAnimated:NO];
+        }
+    }
+}
+
+- (void)generationDidFinish:(NSNotification *)note {
+    NSString *convId = note.userInfo[@"conversationId"];
+    if (![convId isEqualToString:self.conversation.conversationId]) return;
+
+    self.isGenerating = NO;
+    self.messages = [[RPStorageManager sharedManager] messagesForConversationId:convId];
     [self updateHeaderInfo];
     [self updateSendButtonAppearance];
     [self.tableView reloadData];
     [self scrollToBottomAnimated:YES];
-
-    __weak typeof(self) weakSelf = self;
-    NSString *targetId = targetAssistantMsg.messageId;
-
-    self.activeRequestHandle = [[RPAPIClient sharedClient] sendChatCompletionWithProvider:provider
-                                                                                   apiKey:apiKey
-                                                                                    model:model
-                                                                                 messages:history
-                                                                             systemPrompt:self.conversation.systemPrompt
-                                                                          userPersonaName:self.conversation.userPersonaName
-                                                                   userPersonaDescription:self.conversation.userPersonaDescription
-                                                                                   params:params
-                                                                                  onChunk:^(NSString *contentDelta, NSString *reasoningDelta) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf) return;
-        NSInteger idx = [strongSelf indexOfMessageWithId:targetId];
-        if (idx == NSNotFound) return;
-
-        RPMessage *msg = strongSelf.messages[idx];
-        if (contentDelta.length > 0) {
-            msg.content = [msg.content stringByAppendingString:contentDelta];
-        }
-        if (reasoningDelta.length > 0) {
-            msg.reasoningContent = [msg.reasoningContent stringByAppendingString:reasoningDelta];
-        }
-        if (msg.activeVersionIndex >= 0 && msg.activeVersionIndex < (NSInteger)msg.versions.count) {
-            msg.versions[msg.activeVersionIndex] = msg.content;
-            if (msg.activeVersionIndex < (NSInteger)msg.reasoningVersions.count) {
-                msg.reasoningVersions[msg.activeVersionIndex] = msg.reasoningContent;
-            }
-        }
-
-        CFTimeInterval now = CACurrentMediaTime();
-        if (now - strongSelf.lastStreamReloadTime >= 0.065) {
-            strongSelf.lastStreamReloadTime = now;
-            BOOL stickToBottom = [strongSelf isNearBottom];
-            [UIView performWithoutAnimation:^{
-                [strongSelf.tableView beginUpdates];
-                [strongSelf.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:idx inSection:0]] withRowAnimation:UITableViewRowAnimationNone];
-                [strongSelf.tableView endUpdates];
-            }];
-            if (stickToBottom) {
-                [strongSelf scrollToBottomAnimated:NO];
-            }
-        }
-    } onComplete:^(NSString *fullContent, NSString *fullReasoning, RPErrorInfo * _Nullable errorInfo, BOOL wasCancelled) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf) return;
-
-        strongSelf.isGenerating = NO;
-        strongSelf.activeRequestHandle = nil;
-        [strongSelf updateHeaderInfo];
-        [strongSelf updateSendButtonAppearance];
-
-        NSInteger idx = [strongSelf indexOfMessageWithId:targetId];
-        if (idx != NSNotFound) {
-            RPMessage *msg = strongSelf.messages[idx];
-            msg.isStreaming = NO;
-            msg.updatedAt = [NSDate date];
-
-            if (wasCancelled) {
-                if (fullContent.length == 0 && fullReasoning.length == 0) {
-                    if (msg.versions.count > 1) {
-                        [msg.versions removeLastObject];
-                        if (msg.reasoningVersions.count > msg.versions.count) [msg.reasoningVersions removeLastObject];
-                        [msg selectVersionAtIndex:(NSInteger)msg.versions.count - 1];
-                    } else {
-                        [strongSelf.messages removeObjectAtIndex:idx];
-                    }
-                } else {
-                    msg.content = fullContent;
-                    msg.reasoningContent = fullReasoning;
-                    [msg updateCurrentContent:fullContent markEdited:NO];
-                }
-            } else if (errorInfo) {
-                if (msg.versions.count > 1) {
-                    // Revert empty version slot on failed regenerate, show error cleanly
-                    [msg.versions removeLastObject];
-                    if (msg.reasoningVersions.count > msg.versions.count) [msg.reasoningVersions removeLastObject];
-                    [msg selectVersionAtIndex:(NSInteger)msg.versions.count - 1];
-                }
-                msg.errorInfo = errorInfo;
-            } else {
-                msg.errorInfo = nil;
-                msg.content = fullContent;
-                msg.reasoningContent = fullReasoning;
-                [msg updateCurrentContent:fullContent markEdited:NO];
-            }
-        }
-
-        [strongSelf.tableView reloadData];
-        [strongSelf scrollToBottomAnimated:YES];
-        [strongSelf persistMessagesAndUpdateConversation];
-    }];
-}
-
-- (NSInteger)indexOfMessageWithId:(NSString *)messageId {
-    for (NSUInteger i = 0; i < self.messages.count; i++) {
-        if ([self.messages[i].messageId isEqualToString:messageId]) return (NSInteger)i;
-    }
-    return NSNotFound;
 }
 
 #pragma mark - Navigation Actions
@@ -615,7 +528,7 @@
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [confirm addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
         [confirm addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-            [self.activeRequestHandle cancel];
+            [[RPGenerationManager sharedManager] cancelGenerationForConversationId:self.conversation.conversationId];
             [self.messages removeAllObjects];
             if (self.conversation.firstMessage.length > 0) {
                 [self.messages addObject:[RPMessage messageWithRole:RPMessageRoleAssistant content:self.conversation.firstMessage]];

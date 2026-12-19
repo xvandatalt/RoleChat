@@ -13,6 +13,7 @@ RoleChat_FILES = \
 	src/Core/RPKeychainHelper.m \
 	src/Core/RPStorageManager.m \
 	src/Core/RPAppLockManager.m \
+	src/Core/RPGenerationManager.m \
 	src/Network/RPAPIClient.m \
 	src/UI/RPLockScreenViewController.m \
 	src/UI/RPErrorDetailViewController.m \
@@ -26,7 +27,7 @@ RoleChat_FILES = \
 	src/UI/RPSettingsViewController.m \
 	src/UI/RPChatListViewController.m
 
-RoleChat_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore LocalAuthentication Security Network PhotosUI UniformTypeIdentifiers
+RoleChat_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore LocalAuthentication Security Network PhotosUI UniformTypeIdentifiers AVFoundation UserNotifications
 RoleChat_CFLAGS = -O2
 RoleChat_OBJCFLAGS = -fobjc-arc -Wall -Wextra -Wno-unused-parameter
 RoleChat_CODESIGN_FLAGS = -Sentitlements.plist

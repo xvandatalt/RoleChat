@@ -18,8 +18,8 @@
 
 @property (nonatomic, strong) NSLayoutConstraint *bubbleLeading;
 @property (nonatomic, strong) NSLayoutConstraint *bubbleTrailing;
-@property (nonatomic, strong) NSLayoutConstraint *bubbleMinLeading;
-@property (nonatomic, strong) NSLayoutConstraint *bubbleMinTrailing;
+@property (nonatomic, strong) NSLayoutConstraint *bubbleMaxWidthUser;
+@property (nonatomic, strong) NSLayoutConstraint *bubbleMaxWidthAI;
 @property (nonatomic, strong) NSLayoutConstraint *footerLeading;
 @property (nonatomic, strong) NSLayoutConstraint *footerTrailing;
 @end
@@ -42,23 +42,29 @@
     self.bubbleView.translatesAutoresizingMaskIntoConstraints = NO;
     self.bubbleView.layer.cornerRadius = 18.0;
     self.bubbleView.layer.masksToBounds = YES;
+    [self.bubbleView setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [self.contentView addSubview:self.bubbleView];
 
     self.contentStack = [[UIStackView alloc] init];
     self.contentStack.translatesAutoresizingMaskIntoConstraints = NO;
     self.contentStack.axis = UILayoutConstraintAxisVertical;
+    self.contentStack.alignment = UIStackViewAlignmentFill;
     self.contentStack.spacing = 6.0;
+    [self.contentStack setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [self.bubbleView addSubview:self.contentStack];
 
     self.reasoningLabel = [[UILabel alloc] init];
     self.reasoningLabel.numberOfLines = 0;
     self.reasoningLabel.font = [UIFont italicSystemFontOfSize:13.0];
     self.reasoningLabel.textColor = [UIColor secondaryLabelColor];
+    [self.reasoningLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [self.contentStack addArrangedSubview:self.reasoningLabel];
 
     self.messageLabel = [[UILabel alloc] init];
     self.messageLabel.numberOfLines = 0;
     self.messageLabel.font = [UIFont systemFontOfSize:16.0];
+    [self.messageLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [self.messageLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
     [self.contentStack addArrangedSubview:self.messageLabel];
 
     // Error action buttons inside error bubble
@@ -129,20 +135,21 @@
     [self.quickEditButton addTarget:self action:@selector(editTapped) forControlEvents:UIControlEventTouchUpInside];
     [self.footerStack addArrangedSubview:self.quickEditButton];
 
-    // Layout constraints
+    // Layout constraints: hug tightly for short messages, expand proportionally for long messages
     self.bubbleLeading = [self.bubbleView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:12.0];
     self.bubbleTrailing = [self.bubbleView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-12.0];
-    self.bubbleMinLeading = [self.bubbleView.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.contentView.leadingAnchor constant:56.0];
-    self.bubbleMinTrailing = [self.bubbleView.trailingAnchor constraintLessThanOrEqualToAnchor:self.contentView.trailingAnchor constant:-56.0];
+    self.bubbleMaxWidthUser = [self.bubbleView.widthAnchor constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.78];
+    self.bubbleMaxWidthAI = [self.bubbleView.widthAnchor constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.84];
     self.footerLeading = [self.footerStack.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16.0];
     self.footerTrailing = [self.footerStack.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16.0];
 
     [NSLayoutConstraint activateConstraints:@[
         [self.bubbleView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:4.0],
+        [self.bubbleView.widthAnchor constraintGreaterThanOrEqualToConstant:44.0],
         [self.contentStack.topAnchor constraintEqualToAnchor:self.bubbleView.topAnchor constant:10.0],
         [self.contentStack.bottomAnchor constraintEqualToAnchor:self.bubbleView.bottomAnchor constant:-10.0],
-        [self.contentStack.leadingAnchor constraintEqualToAnchor:self.bubbleView.leadingAnchor constant:13.0],
-        [self.contentStack.trailingAnchor constraintEqualToAnchor:self.bubbleView.trailingAnchor constant:-13.0],
+        [self.contentStack.leadingAnchor constraintEqualToAnchor:self.bubbleView.leadingAnchor constant:14.0],
+        [self.contentStack.trailingAnchor constraintEqualToAnchor:self.bubbleView.trailingAnchor constant:-14.0],
 
         [self.footerStack.topAnchor constraintEqualToAnchor:self.bubbleView.bottomAnchor constant:3.0],
         [self.footerStack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-4.0]
@@ -161,13 +168,27 @@
     BOOL isUser = (message.role == RPMessageRoleUser);
     BOOL isError = (message.errorInfo != nil);
 
-    // Alignment
+    // Alignment & adaptive max width (78% for user, 84% for AI/long roleplay)
     self.bubbleLeading.active = !isUser;
-    self.bubbleMinTrailing.active = !isUser;
+    self.bubbleMaxWidthAI.active = !isUser;
     self.bubbleTrailing.active = isUser;
-    self.bubbleMinLeading.active = isUser;
+    self.bubbleMaxWidthUser.active = isUser;
     self.footerLeading.active = !isUser;
     self.footerTrailing.active = isUser;
+
+    // Only keep errorButtonsStack in contentStack when showing an error so it never stretches short bubbles
+    if (isError) {
+        if (self.errorButtonsStack.superview != self.contentStack) {
+            [self.contentStack addArrangedSubview:self.errorButtonsStack];
+        }
+        self.errorButtonsStack.hidden = NO;
+    } else {
+        if (self.errorButtonsStack.superview == self.contentStack) {
+            [self.contentStack removeArrangedSubview:self.errorButtonsStack];
+            [self.errorButtonsStack removeFromSuperview];
+        }
+        self.errorButtonsStack.hidden = YES;
+    }
 
     // Styling
     if (isError) {

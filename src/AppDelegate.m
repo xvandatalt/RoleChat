@@ -1,6 +1,7 @@
 #import "AppDelegate.h"
 #import "UI/RPChatListViewController.h"
 #import "Core/RPAppLockManager.h"
+#import "Core/RPGenerationManager.h"
 
 @implementation AppDelegate
 
@@ -22,10 +23,12 @@
 }
 
 - (void)applicationDidEnterBackground:(UIApplication *)application {
+    [[RPGenerationManager sharedManager] handleDidEnterBackground];
     [[RPAppLockManager sharedManager] handleDidEnterBackground];
 }
 
 - (void)applicationWillEnterForeground:(UIApplication *)application {
+    [[RPGenerationManager sharedManager] handleWillEnterForeground];
     [[RPAppLockManager sharedManager] handleWillEnterForeground];
 }
 
